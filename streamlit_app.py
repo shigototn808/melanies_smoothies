@@ -19,23 +19,19 @@ st.write('The name on your Smoothie will be', name_on_order)
 cnx = st.connection("snowflake")
 session = cnx.session()
 
-# Retrieve fruit options
+# Retrieve fruit options including SEARCH_ON
 my_dataframe = session.table(
     "smoothies.public.fruit_options"
-).select(col('FRUIT_NAME'),col('SEARCH_ON'))
-# st.dataframe(data=my_dataframe, use_container_width=True)
-#st.stop()
+).select(col('FRUIT_NAME'), col('SEARCH_ON'))
 
-# Convert the Snowpark Dataframe to a Pandas Dataframe so we can use the LOC function
-pd_df=my_dataframe.to_pandas()
-#st.dataframe(pd_df)
-#st.stop()
+# Convert Snowpark DataFrame to Pandas DataFrame
+pd_df = my_dataframe.to_pandas()
 
-# Convert Snowpark DataFrame to a Python list
-fruit_options = [
-    row["FRUIT_NAME"]
-    for row in my_dataframe.collect()
-]
+# Uncomment to display fruit options for debugging
+# st.dataframe(pd_df, use_container_width=True)
+
+# Convert Pandas DataFrame to a Python list
+fruit_options = pd_df['FRUIT_NAME'].tolist()
 
 # Allow selection of up to 5 ingredients
 ingredients_list = st.multiselect(
@@ -51,9 +47,7 @@ if ingredients_list:
 
     for fruit_chosen in ingredients_list:
         ingredients_string += fruit_chosen + ' '
-        search_on=pd_df.loc[pd_df['FRUIT_NAME'] == fruit_chosen, 'SEARCH_ON'].iloc[0]
-        #st.write('The search value for ', fruit_chosen,' is ', search_on, '.')
-        
+
     # Display selected ingredients
     st.write(ingredients_string)
 
@@ -62,8 +56,26 @@ if ingredients_list:
 
         st.subheader(fruit_chosen + ' Nutrition Information')
 
+        # Retrieve SEARCH_ON value for selected fruit
+        search_on = pd_df.loc[
+            pd_df['FRUIT_NAME'] == fruit_chosen,
+            'SEARCH_ON'
+        ].iloc[0]
 
-            smoothiefroot_response = requests.get(f"https://my.smoothiefroot.com/api/fruit/{search_on}")
+        # Uncomment to display SEARCH_ON for debugging
+        # st.write('The search value for', fruit_chosen, 'is', search_on)
+
+        # Build API URL using SEARCH_ON
+        fruit_url = (
+            f"https://my.smoothiefroot.com/api/fruit/{search_on}"
+        )
+
+        try:
+            # Call SmoothieFroot API
+            smoothiefroot_response = requests.get(
+                fruit_url,
+                timeout=10
+            )
 
             # Check API response
             smoothiefroot_response.raise_for_status()
