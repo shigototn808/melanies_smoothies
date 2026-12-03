@@ -22,7 +22,9 @@ session = cnx.session()
 # Retrieve fruit options
 my_dataframe = session.table(
     "smoothies.public.fruit_options"
-).select(col('FRUIT_NAME'))
+).select(col('FRUIT_NAME'),col('SEARCH_ON'))
+st.dataframe(data=my_dataframe, use_container_width=True)
+st.stop()
 
 # Convert Snowpark DataFrame to a Python list
 fruit_options = [
