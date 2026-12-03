@@ -35,7 +35,7 @@ if ingredients_list:
     for fruit_chosen in ingredients_list:
         ingredients_string += fruit_chosen + ' '
 
-    st.write(ingredients_string)
+    #st.write(ingredients_string)
     st.subheader(fruit_chosen + 'Nurtrion Information')
     # Retrieve watermelon information from SmoothieFroot API
     smoothiefroot_response = requests.get(
