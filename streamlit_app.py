@@ -1,51 +1,121 @@
 # Import python packages
 import streamlit as st
 import requests
-from snowflake.snowpark.context import get_active_session
 from snowflake.snowpark.functions import col
 
 # Write directly to the app
-st.title(f":cup_with_straw: Customize Your Smoothie! :cup_with_straw:")
+st.title(":cup_with_straw: Customize Your Smoothie! :cup_with_straw:")
 
 st.write(
-  """Choose the fruits you want in your custom Smoothie!
-  """)
+    """Choose the fruits you want in your custom Smoothie!
+    """
+)
 
 name_on_order = st.text_input('Name on Smoothie')
+
 st.write('The name on your Smoothie will be', name_on_order)
 
+# Connect to Snowflake
 cnx = st.connection("snowflake")
 session = cnx.session()
 
+# Retrieve fruit options
 my_dataframe = session.table(
     "smoothies.public.fruit_options"
 ).select(col('FRUIT_NAME'))
 
-#st.dataframe(data=my_dataframe, use_container_width=True)
+# Convert Snowpark DataFrame to a Python list
+fruit_options = [
+    row["FRUIT_NAME"]
+    for row in my_dataframe.collect()
+]
 
+# Allow selection of up to 5 ingredients
 ingredients_list = st.multiselect(
-    'Choose up to 5 ingredients:'
-    , my_dataframe
-    , max_selections=5
-    )
+    'Choose up to 5 ingredients:',
+    fruit_options,
+    max_selections=5
+)
 
 if ingredients_list:
+
+    # Combine selected ingredients
     ingredients_string = ''
 
     for fruit_chosen in ingredients_list:
         ingredients_string += fruit_chosen + ' '
 
-        st.write(ingredients_string)
-        st.subheader(fruit_chosen + 'Nurtrion Information')
-        smoothiefroot_response = requests.get("https://my.smoothiefroot.com/api/fruit/" + fruit_chosen)
-        sf_df = st.dataframe(data=smoothiefroot_response.json(), use_container_width=True)
+    # Display selected ingredients
+    st.write(ingredients_string)
 
-    my_insert_stmt = """ insert into smoothies.public.orders(ingredients, name_on_order)
-                    values ('""" + ingredients_string + """','""" + name_on_order + """')"""
+    # Retrieve nutrition information for each selected fruit
+    for fruit_chosen in ingredients_list:
 
-    #st.write(my_insert_stmt)
+        st.subheader(fruit_chosen + ' Nutrition Information')
+
+        # Build API URL
+        fruit_url = (
+            "https://my.smoothiefroot.com/api/fruit/"
+            + fruit_chosen.lower()
+        )
+
+        try:
+            # Call SmoothieFroot API
+            smoothiefroot_response = requests.get(
+                fruit_url,
+                timeout=10
+            )
+
+            # Check API response
+            smoothiefroot_response.raise_for_status()
+
+            # Convert response to JSON
+            fruit_data = smoothiefroot_response.json()
+
+            # Display nutrition information
+            st.dataframe(
+                data=fruit_data,
+                use_container_width=True
+            )
+
+        except requests.exceptions.RequestException as e:
+
+            st.warning(
+                f"Unable to retrieve nutrition information for "
+                f"{fruit_chosen}: {e}"
+            )
+
+        except ValueError:
+
+            st.warning(
+                f"Nutrition information for {fruit_chosen} "
+                f"was not returned in a valid JSON format."
+            )
+
+    # Submit order
     time_to_insert = st.button('Submit Order')
 
     if time_to_insert:
-        session.sql(my_insert_stmt).collect()
-        st.success(f"Your Smoothie is ordered, {name_on_order}!", icon="✅")
+
+        if not name_on_order.strip():
+
+            st.warning("Please enter a name for your order.")
+
+        else:
+
+            # Insert order into Snowflake
+            my_insert_stmt = """
+                INSERT INTO smoothies.public.orders
+                (ingredients, name_on_order)
+                VALUES (?, ?)
+            """
+
+            session.sql(
+                my_insert_stmt,
+                params=[ingredients_string, name_on_order]
+            ).collect()
+
+            st.success(
+                f"Your Smoothie is ordered, {name_on_order}!",
+                icon="✅"
+            )
